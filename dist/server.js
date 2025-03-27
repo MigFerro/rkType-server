@@ -6,101 +6,91 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const http_1 = require("http");
 const socket_io_1 = require("socket.io");
-const uuid_1 = require("uuid");
 const words_1 = require("./words");
 const app = (0, express_1.default)();
 const httpServer = (0, http_1.createServer)(app);
+app.get("/words", (req, res) => {
+    res.send({ words: words_1.WORDS });
+});
 const io = new socket_io_1.Server(httpServer, {
     cors: {
         origin: "*",
         methods: ["GET", "POST"],
-        allowedHeaders: ["my-custom-header"],
-        credentials: true,
     },
 });
-app.get("/words", (req, res) => {
-    res.send({ words: words_1.WORDS });
-});
+class Match {
+    constructor(socket1, socket2) {
+        this.players = new Map();
+        this.id = socket1.id + "-" + socket2.id;
+        this.players.set(socket1.id, socket1);
+        this.players.set(socket2.id, socket2);
+    }
+    updateAdvCursorPos(advSocketId, newPos) {
+        Array.from(this.players.values())
+            .filter((s) => s.id !== advSocketId)
+            .map((s) => s.emit("advCursorIndex", newPos));
+    }
+}
 class GameManager {
     constructor() {
-        this.players = new Map();
-        this.gameInProgress = false;
+        this.pool = new Map();
+        this.matches = new Map();
     }
-    addPlayer(username) {
-        const player = {
-            id: (0, uuid_1.v4)(),
-            currentWordIndex: 0,
-            currentWord: "",
-            isFinished: false,
-            username,
-        };
-        this.players.set(player.id, player);
-        return player;
+    createMatch(player1, player2) {
+        const match = new Match(player1, player2);
+        this.matches.set(match.id, match);
+        [player1, player2].map((p) => p.join(match.id));
+        io.to(match.id).emit("match", match.id);
     }
-    updatePlayerState(playerId, updates) {
-        const player = this.players.get(playerId);
-        if (!player)
-            throw new Error("Player not found");
-        const updatedPlayer = Object.assign(Object.assign({}, player), updates);
-        this.players.set(playerId, updatedPlayer);
-        // Check if game is over
-        if (updatedPlayer.isFinished) {
-            this.gameInProgress = false;
+    getMatch(matchId) {
+        return this.matches.get(matchId);
+    }
+    addToPool(player) {
+        this.pool.set(player.id, player);
+        player.emit("inPool");
+        while (this.pool.size >= 2) {
+            console.log("2 players ready to start game");
+            const keys = this.pool.keys();
+            const chosenKeys = [keys.next().value, keys.next().value];
+            const players = [];
+            chosenKeys.forEach((k) => {
+                if (k) {
+                    const s = this.pool.get(k);
+                    if (s) {
+                        players.push(s);
+                        this.pool.delete(k);
+                    }
+                }
+            });
+            if (players.length === 2) {
+                this.createMatch(players[0], players[1]);
+            }
         }
-        return updatedPlayer;
     }
-    getPlayers() {
-        return Array.from(this.players.values());
-    }
-    startGame() {
-        this.gameInProgress = true;
-        // Reset all players
-        this.players.forEach((player) => {
-            player.currentWordIndex = 0;
-            player.currentWord = "";
-            player.isFinished = false;
-        });
-    }
-    isGameInProgress() {
-        return this.gameInProgress;
+    removePlayerFromPool(socketId) {
+        if (this.pool.has(socketId)) {
+            this.pool.delete(socketId);
+            console.log(this.pool.keys());
+            console.log("pool has: ", this.pool.size, " players");
+        }
     }
 }
 const gameManager = new GameManager();
 io.on("connection", (socket) => {
     console.log("New client connected");
-    socket.on("joinGame", (data) => {
-        if (gameManager.isGameInProgress()) {
-            socket.emit("error", "Game is already in progress");
-            return;
-        }
-        const player = gameManager.addPlayer(data.username);
-        // Broadcast updated player list to all clients
-        io.emit("gameState", {
-            players: gameManager.getPlayers(),
-        });
-        // Send the player their own state
-        socket.emit("playerUpdate", player);
+    socket.on("joinPool", (a) => {
+        console.log(a, "pool");
+        gameManager.addToPool(socket);
     });
-    socket.on("startGame", () => {
-        const players = gameManager.getPlayers();
-        if (players.length < 2) {
-            socket.emit("error", "Not enough players");
-            return;
-        }
-        gameManager.startGame();
-        io.emit("gameState", { players: gameManager.getPlayers() });
-    });
-    socket.on("updatePlayerState", (playerState) => {
-        const updatedPlayer = gameManager.updatePlayerState(playerState.id, playerState);
-        // Broadcast updated player state to all clients
-        io.emit("playerUpdate", updatedPlayer);
-        // Check if game is over
-        if (updatedPlayer.isFinished) {
-            io.emit("gameOver", updatedPlayer.id);
+    socket.on("cursorIndex", (matchId, newPos) => {
+        const match = gameManager.getMatch(matchId);
+        if (match) {
+            match.updateAdvCursorPos(socket.id, newPos);
         }
     });
     socket.on("disconnect", () => {
         console.log("Client disconnected");
+        gameManager.removePlayerFromPool(socket.id);
     });
 });
 const PORT = process.env.PORT || 3001;

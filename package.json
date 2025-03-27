@@ -9,6 +9,6 @@
   },
   "scripts": {
     "dev": "node dist/server.js",
-    "build": "tsc"
+    "build": "tsc --watch"
   }
 }
