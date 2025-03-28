@@ -12,6 +12,7 @@ interface JoinMatchCallback {
 interface ServerToClientEvents {
   noArg: () => void;
   match: (matchId: string) => void;
+  winner: (winnerId: string) => void;
   withAck: (a: string, callback: (res: JoinMatchCallback) => void) => void;
 }
 
@@ -36,7 +37,8 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 });
 
 class Match {
-  id: string;
+  private id: string;
+  private winner: string | undefined;
   private players: Map<string, Socket> = new Map();
 
   constructor(socket1: Socket, socket2: Socket) {
@@ -50,6 +52,19 @@ class Match {
       .filter((s) => s.id !== advSocketId)
       .map((s) => s.emit("advCursorIndex", newPos));
   }
+
+  setWinner(winnerId: string) {
+    if (!this.winner) {
+      this.winner = winnerId;
+      io.to(this.id).emit("winner", winnerId);
+      console.log("winner is: ", winnerId);
+      return;
+    }
+  }
+
+  getId() {
+    return this.id;
+  }
 }
 
 class GameManager {
@@ -58,10 +73,11 @@ class GameManager {
 
   createMatch(player1: Socket, player2: Socket) {
     const match = new Match(player1, player2);
-    this.matches.set(match.id, match);
+    const matchId = match.getId();
+    this.matches.set(matchId, match);
 
-    [player1, player2].map((p) => p.join(match.id));
-    io.to(match.id).emit("match", match.id);
+    [player1, player2].map((p) => p.join(matchId));
+    io.to(matchId).emit("match", matchId);
   }
 
   getMatch(matchId: string) {
@@ -116,6 +132,13 @@ io.on("connection", (socket: Socket) => {
     const match = gameManager.getMatch(matchId);
     if (match) {
       match.updateAdvCursorPos(socket.id, newPos);
+    }
+  });
+
+  socket.on("finished", (matchId: string) => {
+    const match = gameManager.getMatch(matchId);
+    if (match) {
+      match.setWinner(socket.id);
     }
   });
 

@@ -30,6 +30,17 @@ class Match {
             .filter((s) => s.id !== advSocketId)
             .map((s) => s.emit("advCursorIndex", newPos));
     }
+    setWinner(winnerId) {
+        if (!this.winner) {
+            this.winner = winnerId;
+            io.to(this.id).emit("winner", winnerId);
+            console.log("winner is: ", winnerId);
+            return;
+        }
+    }
+    getId() {
+        return this.id;
+    }
 }
 class GameManager {
     constructor() {
@@ -38,9 +49,10 @@ class GameManager {
     }
     createMatch(player1, player2) {
         const match = new Match(player1, player2);
-        this.matches.set(match.id, match);
-        [player1, player2].map((p) => p.join(match.id));
-        io.to(match.id).emit("match", match.id);
+        const matchId = match.getId();
+        this.matches.set(matchId, match);
+        [player1, player2].map((p) => p.join(matchId));
+        io.to(matchId).emit("match", matchId);
     }
     getMatch(matchId) {
         return this.matches.get(matchId);
@@ -86,6 +98,12 @@ io.on("connection", (socket) => {
         const match = gameManager.getMatch(matchId);
         if (match) {
             match.updateAdvCursorPos(socket.id, newPos);
+        }
+    });
+    socket.on("finished", (matchId) => {
+        const match = gameManager.getMatch(matchId);
+        if (match) {
+            match.setWinner(socket.id);
         }
     });
     socket.on("disconnect", () => {
