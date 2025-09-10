@@ -8,16 +8,14 @@ interface JoinMatchCallback {
 
 interface ServerToClientEvents {
   noArg: () => void;
-  waitingForMatch: () => void;
   matchCreated: (matchId: string) => void;
   winner: (winnerId: string) => void;
   withAck: (a: string, callback: (res: JoinMatchCallback) => void) => void;
 }
 
 interface ClientToServerEvents {
-  lookingForMatch: () => void;
-  disconnect: () => void;
-  gameOver: (a: string) => void;
+  noArg: () => void;
+  gameOver: (playerId: string) => void;
 
   withAck: (a: string, callback: (res: string) => void) => void;
 }
