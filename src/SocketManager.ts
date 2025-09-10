@@ -8,18 +8,21 @@ interface JoinMatchCallback {
 
 interface ServerToClientEvents {
   noArg: () => void;
-  match: (matchId: string) => void;
+  waitingForMatch: () => void;
+  matchCreated: (matchId: string) => void;
   winner: (winnerId: string) => void;
   withAck: (a: string, callback: (res: JoinMatchCallback) => void) => void;
 }
 
 interface ClientToServerEvents {
-  noArg: () => void;
-  basicEmit: (a: string) => void;
+  lookingForMatch: () => void;
+  disconnect: () => void;
+  gameOver: (a: string) => void;
+
   withAck: (a: string, callback: (res: string) => void) => void;
 }
 
-export class rkTypeIOServer {
+export class SocketManager {
   private io: Server;
   private gameManager: GameManager;
 
@@ -42,21 +45,13 @@ export class rkTypeIOServer {
   // Sets up all the actions when receiving input from socket
   setup() {
     this.io.on("connection", (socket: Socket) => {
-      //console.log("New client connected");
+      //console.log("connected");
 
-      socket.on("joinPool", (a: string) => {
-        //console.log(a, "pool");
-        this.gameManager.addToPool(socket);
+      socket.on("lookingForMatch", () => {
+        this.gameManager.addPlayerToPool(socket);
       });
 
-      socket.on("cursorIndex", (matchId: string, newPos: number) => {
-        const match = this.gameManager.getMatch(matchId);
-        if (match) {
-          match.updateAdvCursorPos(socket.id, newPos);
-        }
-      });
-
-      socket.on("finished", (matchId: string) => {
+      socket.on("gameOver", (matchId: string) => {
         const match = this.gameManager.getMatch(matchId);
         if (match) {
           match.setWinner(socket.id);
@@ -64,7 +59,6 @@ export class rkTypeIOServer {
       });
 
       socket.on("disconnect", () => {
-        //console.log("Client disconnected");
         this.gameManager.removePlayerFromPool(socket.id);
       });
     });

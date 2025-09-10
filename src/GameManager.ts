@@ -1,8 +1,6 @@
 import { Server, Socket } from "socket.io";
 import { Match } from "./Match";
 
-// TODO: Create a rkTypeSocket type to wrap Socket
-
 export class GameManager {
   private io: Server;
   private pool: Map<string, Socket> = new Map();
@@ -18,19 +16,18 @@ export class GameManager {
     this.matches.set(matchId, match);
 
     [player1, player2].map((p) => p.join(matchId));
-    this.io.to(matchId).emit("match", matchId);
+    this.io.to(matchId).emit("matchCreated", matchId);
   }
 
   getMatch(matchId: string) {
     return this.matches.get(matchId);
   }
 
-  addToPool(player: Socket) {
+  addPlayerToPool(player: Socket) {
     this.pool.set(player.id, player);
-    player.emit("inPool");
+    player.emit("waitingForMatch");
 
     while (this.pool.size >= 2) {
-      //console.log("2 players ready to start game");
       const keys = this.pool.keys();
       const chosenKeys = [keys.next().value, keys.next().value];
 
@@ -53,8 +50,6 @@ export class GameManager {
   removePlayerFromPool(socketId: string) {
     if (this.pool.has(socketId)) {
       this.pool.delete(socketId);
-      //console.log(this.pool.keys());
-      //console.log("pool has: ", this.pool.size, " players");
     }
   }
 }

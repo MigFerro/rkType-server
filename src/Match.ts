@@ -13,17 +13,10 @@ export class Match {
     this.players.set(socket2.id, socket2);
   }
 
-  updateAdvCursorPos(advSocketId: string, newPos: number) {
-    Array.from(this.players.values())
-      .filter((s) => s.id !== advSocketId)
-      .map((s) => s.emit("advCursorIndex", newPos));
-  }
-
   setWinner(winnerId: string) {
     if (!this.winner) {
       this.winner = winnerId;
       this.io.to(this.id).emit("winner", winnerId);
-      //console.log("winner is: ", winnerId);
       return;
     }
   }
